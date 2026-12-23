@@ -7,7 +7,21 @@ import 'home_page.dart';
 import 'session.dart';
 import 'widgets.dart';
 
-void main() => runApp(const NovaApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Api.loadConfig();
+  } catch (error) {
+    final message = error is RequestError
+        ? error.message
+        : '无法读取服务地址，请检查 assets/config.json 的内容和格式';
+    runApp(MaterialApp(
+      home: Scaffold(body: Center(child: Text(message))),
+    ));
+    return;
+  }
+  runApp(const NovaApp());
+}
 
 class NovaApp extends StatefulWidget {
   const NovaApp({super.key});

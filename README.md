@@ -34,7 +34,11 @@ flutter devices
 flutter run -d emulator-5554
 ```
 
-Android 官方模拟器默认通过 `10.0.2.2` 访问开发机的 REST `7000/api` 和 WebSocket `9688/ws`。真机调试需同时指定两条可达地址，例：
+### 服务地址配置
+
+修改 [assets/config.json](assets/config.json) 中的 `API_BASE`（REST 地址，含 `/api`）和 `WS_URL`（WebSocket 地址，含 `/ws`）。确保设备能访问这两个端口。配置会打包进应用，请勿存放密钥。修改后重新运行 `flutter run`；已安装的 APK 需要重新打包并安装。
+
+临时切换后端时可使用 `--dart-define`，同名参数优先于配置文件，例如：
 
 ```sh
 flutter run --dart-define=API_BASE=http://192.168.1.10:7000/api --dart-define=WS_URL=ws://192.168.1.10:9688/ws
@@ -42,7 +46,7 @@ flutter run --dart-define=API_BASE=http://192.168.1.10:7000/api --dart-define=WS
 
 `API_BASE` 不带末尾斜杠。明文连接仅限可信开发网络中的 Debug 模式。正式发布前须配置 HTTPS、WSS 和正式签名，不能使用模板的调试签名。
 
-本地已有 Windows 工程时，执行 `flutter run -d windows` 可使用本机 `127.0.0.1` 后端调试。安装新插件后请先 `flutter pub get` 并完整重启应用。若 Windows 提示插件需要符号链接，请开启开发者模式。若启动时报 `_createDevFS` 临时目录拒绝访问，可在当前 PowerShell 会话临时指定可写目录，不改变系统权限：
+本地已有 Windows 工程时，执行 `flutter run -d windows` 可调试 Windows 版。安装新插件后请先 `flutter pub get` 并完整重启应用。若 Windows 提示插件需要符号链接，请开启开发者模式。若启动时报 `_createDevFS` 临时目录拒绝访问，可在当前 PowerShell 会话临时指定可写目录，不改变系统权限：
 
 ```powershell
 $env:TEMP = $env:TMP = (New-Item -ItemType Directory -Force .dart_tool/dev-temp).FullName

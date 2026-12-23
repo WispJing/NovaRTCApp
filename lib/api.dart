@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:mime/mime.dart';
@@ -37,9 +37,17 @@ String describeError(Object error) =>
 class Api {
   static const _api = String.fromEnvironment('API_BASE');
   static const _ws = String.fromEnvironment('WS_URL');
-  static final _host = Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
-  static final base = _api.isEmpty ? 'http://$_host:7000/api' : _api;
-  static final socket = _ws.isEmpty ? 'ws://$_host:9688/ws' : _ws;
+  static late final String base;
+  static late final String socket;
+
+  static Future<void> loadConfig() async {
+    final config = _api.isNotEmpty && _ws.isNotEmpty
+        ? <String, dynamic>{}
+        : jsonDecode(await rootBundle.loadString('assets/config.json')) as Json;
+    base = (_api.isEmpty ? config.text('API_BASE') : _api).trim();
+    socket = (_ws.isEmpty ? config.text('WS_URL') : _ws).trim();
+    checkConfig();
+  }
 
   static void checkConfig() {
     final api = Uri.tryParse(base);
