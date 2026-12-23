@@ -18,7 +18,20 @@ NovaRTC 的独立 Flutter 移动客户端，首版面向 Android，应用标识 
 
 ```sh
 flutter pub get
-flutter run
+```
+
+使用 Android 模拟器时，先列出已创建的虚拟设备，再按 ID 启动。以下以 `NovaRTC_API_35` 为例：
+
+```sh
+flutter emulators
+flutter emulators --launch NovaRTC_API_35
+```
+
+等模拟器显示 Android 桌面后，查看已连接的设备并运行 APP。将 `emulator-5554` 替换为 `flutter devices` 列出的实际设备 ID：
+
+```sh
+flutter devices
+flutter run -d emulator-5554
 ```
 
 Android 官方模拟器默认通过 `10.0.2.2` 访问开发机的 REST `7000/api` 和 WebSocket `9688/ws`。真机调试需同时指定两条可达地址，例：
