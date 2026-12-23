@@ -1,0 +1,24 @@
+name: novartc_app
+description: NovaRTC 即时通讯移动客户端
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.6.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  fixnum: ^1.1.1
+  protobuf: ^3.1.0
+  http: ^1.2.2
+  uuid: ^4.5.1
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+  protoc_plugin: ^21.1.2
+
+flutter:
+  uses-material-design: true
