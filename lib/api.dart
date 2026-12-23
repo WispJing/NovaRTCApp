@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+import 'package:mime/mime.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -10,6 +14,14 @@ extension Fields on Json {
   String text(String field) => this[field]?.toString() ?? '';
   int number(String field) => int.tryParse(text(field)) ?? 0;
   bool get group => this['chatType'] == 'group';
+  bool get silenced =>
+      group &&
+      ((this['muteAll'] == true && this['role'] == 'MEMBER') ||
+          (DateTime.tryParse(text('muteUntil'))?.isAfter(DateTime.now()) ??
+              false));
+  int get badgeCount => group && this['muted'] == true
+      ? (this['unreadMentionMessageIds'] as List?)?.length ?? 0
+      : number('unreadCount');
 }
 
 class RequestError implements Exception {
@@ -23,10 +35,11 @@ String describeError(Object error) =>
     error is RequestError ? error.message : '连接失败，请检查网络和服务地址';
 
 class Api {
-  static const base = String.fromEnvironment('API_BASE',
-      defaultValue: 'http://10.0.2.2:7000/api');
-  static const socket =
-      String.fromEnvironment('WS_URL', defaultValue: 'ws://10.0.2.2:9688/ws');
+  static const _api = String.fromEnvironment('API_BASE');
+  static const _ws = String.fromEnvironment('WS_URL');
+  static final _host = Platform.isAndroid ? '10.0.2.2' : '127.0.0.1';
+  static final base = _api.isEmpty ? 'http://$_host:7000/api' : _api;
+  static final socket = _ws.isEmpty ? 'ws://$_host:9688/ws' : _ws;
 
   static void checkConfig() {
     final api = Uri.tryParse(base);
@@ -45,13 +58,19 @@ class Api {
   static String? image(String value) {
     final uri = Uri.tryParse(value);
     if (uri == null || value.isEmpty) return null;
-    if (uri.path.startsWith('/api/file/object/')) {
-      return '$base/${uri.path.substring(5)}';
-    }
+    final proxy = attachment(value);
+    if (proxy != null) return proxy.toString();
     if (uri.scheme == 'https' || kDebugMode && uri.scheme == 'http') {
       return value;
     }
     return null;
+  }
+
+  // 附件仅允许走本站文件代理，不把任意消息正文交给系统打开。
+  static Uri? attachment(String value) {
+    final uri = Uri.tryParse(value);
+    if (uri == null || !uri.path.startsWith('/api/file/object/')) return null;
+    return Uri.parse('$base/${uri.path.substring(5)}');
   }
 
   final _client = http.Client();
@@ -67,6 +86,35 @@ class Api {
             },
             body: jsonEncode(body))
         .timeout(const Duration(seconds: 15));
+    return _decode(response);
+  }
+
+  Future<Json> upload(XFile file, String type) async {
+    final length = await file.length();
+    final limit = type == 'avatar' ? 5 : 20;
+    if (length <= 0 || length > limit * 1024 * 1024) {
+      throw RequestError('请选择非空且不超过 $limit MB 的文件');
+    }
+    final request =
+        http.MultipartRequest('POST', Uri.parse('$base/file/upload'))
+          ..followRedirects = false
+          ..headers['Authorization'] = _token
+          ..fields['bizType'] = type
+          ..files.add(http.MultipartFile('file', file.openRead(), length,
+              contentType: MediaType.parse(
+                  lookupMimeType(file.name) ?? 'application/octet-stream'),
+              filename: file.name));
+    final response = await _client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(const Duration(seconds: 120));
+    final data = _decode(response) as Json;
+    if (attachment(data.text('url')) == null)
+      throw const RequestError('文件地址无效');
+    return data;
+  }
+
+  dynamic _decode(http.Response response) {
     if (response.statusCode == 401) {
       onExpired?.call();
       throw const RequestError('请重新登录');

@@ -91,21 +91,31 @@ class Realtime {
       }, onDone: reconnect, onError: (Object _) => reconnect());
       socket.add(MsgBody(
               messageType: MessageType.AUTH,
-              authMessage: Auth(userId: me.text('userId'), token: api.token))
+              authMessage: Auth(
+                  userId: me.text('userId'),
+                  token: api.token,
+                  deliveryAckSupported: true))
           .writeToBuffer());
     } catch (_) {
       reconnect();
     }
   }
 
-  String send(Json chat, String text) {
+  String send(Json chat, String text,
+      {String? reply, String? forward, Json? upload}) {
     if (!ready || _socket?.readyState != WebSocket.open) {
       throw const RequestError('正在重连，请稍后再发');
     }
     final id = const Uuid().v4();
     final chatId = chat.text('chatId');
+    if (chatId.isEmpty ||
+        chat.text(chat.group ? 'groupId' : 'targetUserId').isEmpty) {
+      throw const RequestError('会话信息不完整，请刷新后重试');
+    }
     final frame = MsgBody(
       clientMessageId: id,
+      replyMessageId: reply,
+      forwardMessageId: forward,
       messageType: MessageType.TEXT,
       textContent: TextContent(text: text),
       timestamp: Int64(DateTime.now().millisecondsSinceEpoch),
@@ -124,6 +134,36 @@ class Realtime {
           ? GroupChatInfo(chatId: chatId, groupId: chat.text('groupId'))
           : null,
     );
+    if (upload != null) {
+      final path = Uri.parse(upload.text('url')).path;
+      final name = upload.text('originalName');
+      final size = Int64(upload.number('size'));
+      switch (upload['bizType']) {
+        case 'image':
+          final image = ImageContent(imageUrl: path);
+          if (text.isEmpty) {
+            frame.messageType = MessageType.IMAGE;
+            frame.imageContent = image;
+          } else {
+            frame.messageType = MessageType.TEXT_AND_IMAGE;
+            frame.textAndImageContent = TextAndImageContent(
+                textContent: TextContent(text: text), imageContent: image);
+          }
+        case 'video':
+          frame.messageType = MessageType.VIDEO;
+          frame.videoContent =
+              VideoContent(videoUrl: path, fileName: name, fileSize: size);
+        case 'file':
+          frame.messageType = MessageType.FILE;
+          frame.fileContent = FileContent(
+              fileUrl: path,
+              fileName: name,
+              fileSize: size,
+              contentType: upload.text('contentType'));
+        default:
+          throw const RequestError('暂不支持该附件类型');
+      }
+    }
     _socket!.add(frame.writeToBuffer());
     return id;
   }
